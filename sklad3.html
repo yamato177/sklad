@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Инвентарь инструментов с историей и возвратом</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 20px;
+}
+h1, h2 {
+  text-align: center;
+}
+#form, #workerForm {
+  margin-bottom: 20px;
+  text-align: center;
+}
+input[type="text"], input[type="number"], input[type="date"] {
+  padding: 5px;
+  margin-right: 10px;
+}
+button {
+  padding: 5px 10px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 30px;
+}
+th, td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  text-align: center;
+}
+</style>
+</head>
+<body>
+
+<h1>Инвентарь инструментов с историей и возвратом</h1>
+
+<div id="form">
+  <input type="text" id="name" placeholder="Название инструмента" />
+  <input type="number" id="count" placeholder="Количество" min="1" />
+  <button onclick="addTool()">Добавить инструмент</button>
+</div>
+
+<h2>Взять инструмент работником</h2>
+<div id="workerForm">
+  <input type="text" id="workerName" placeholder="Ваше имя" />
+  <button onclick="workerTake()">Взять инструмент</button>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Название</th>
+      <th>Доступно (на складе)</th>
+      <th>Количество взято</th>
+      <th>Дата взятия</th>
+      <th>Кто взял</th>
+      <th>История взятий</th>
+      <th>Действия</th>
+    </tr>
+  </thead>
+  <tbody id="tools"></tbody>
+</table>
+
+<script>
+let tools = [];
+
+function addTool() {
+  const name = document.getElementById('name').value.trim();
+  const count = parseInt(document.getElementById('count').value);
+  if (name && count > 0) {
+    const existing = tools.find(t => t.name === name);
+    if (existing) {
+      alert('Такой инструмент уже есть. Можно обновить количество.');
+      return;
+    }
+    tools.push({
+      name: name,
+      totalCount: count,
+      takenCount: 0,
+      takenDate: '',
+      takenBy: '',
+      history: []
+    });
+    renderTools();
+  } else {
+    alert('Заполните все поля правильно.');
+  }
+}
+
+function renderTools() {
+  const tbody = document.getElementById('tools');
+  tbody.innerHTML = '';
+  tools.forEach((tool, index) => {
+    const row = document.createElement('tr');
+
+    const nameCell = document.createElement('td');
+    nameCell.innerText = tool.name;
+    row.appendChild(nameCell);
+
+    const availableCount = tool.totalCount - tool.takenCount;
+    const availableCell = document.createElement('td');
+    availableCell.innerText = availableCount;
+    row.appendChild(availableCell);
+
+    const takenCountCell = document.createElement('td');
+    takenCountCell.innerText = tool.takenCount;
+    row.appendChild(takenCountCell);
+
+    const dateCell = document.createElement('td');
+    dateCell.innerText = tool.takenDate || '-';
+    row.appendChild(dateCell);
+
+    const takenByCell = document.createElement('td');
+    takenByCell.innerText = tool.takenBy || '-';
+    row.appendChild(takenByCell);
+
+    const historyCell = document.createElement('td');
+    if (tool.history.length > 0) {
+      historyCell.innerHTML = '';
+      // показываем последние 3 записи
+      tool.history.slice(-3).forEach(entry => {
+        const div = document.createElement('div');
+        div.innerText = `${entry.date} - ${entry.by} (${entry.count})${entry.returned ? ' [вернули]' : ''}`;
+        historyCell.appendChild(div);
+      });
+    } else {
+      historyCell.innerText = '-';
+    }
+    row.appendChild(historyCell);
+
+    const actionsCell = document.createElement('td');
+
+    if (availableCount > 0) {
+      const takeBtn = document.createElement('button');
+      takeBtn.innerText = 'Взять';
+      takeBtn.onclick = () => takeTool(index);
+      actionsCell.appendChild(takeBtn);
+    }
+
+    const activeEntries = tool.history.filter(entry => !entry.returned);
+    if (activeEntries.length > 0) {
+      const returnBtn = document.createElement('button');
+      returnBtn.innerText = 'Вернуть';
+      returnBtn.onclick = () => returnTool(index);
+      actionsCell.appendChild(returnBtn);
+    }
+
+    row.appendChild(actionsCell);
+    tbody.appendChild(row);
+  });
+}
+
+function takeTool(index) {
+  const tool = tools[index];
+  const available = tool.totalCount - tool.takenCount;
+  const count = parseInt(prompt(`Введите количество инструмента, которое берете (доступно: ${available}):`, '1'));
+  if (isNaN(count) || count <= 0 || count > available) {
+    alert('Некорректное количество.');
+    return;
+  }
+  const dateStr = prompt('Введите дату взятия (гггг-мм-дд):', new Date().toISOString().slice(0,10));
+  const date = new Date(dateStr);
+  if (!dateStr || isNaN(date.getTime())) {
+    alert('Некорректная дата.');
+    return;
+  }
+  const person = prompt('Кто берет инструмент? Введите ваше имя:', '');
+  if (!person || person.trim() === '') {
+    alert('Пожалуйста, укажите имя.');
+    return;
+  }
+
+  // Обновляем текущие данные
+  tool.takenCount += count;
+  tool.takenDate = dateStr;
+  tool.takenBy = person.trim();
+
+  // добавляем в историю
+  tool.history.push({
+    date: dateStr,
+    by: person.trim(),
+    count: count,
+    returned: false
+  });
+
+  renderTools();
+}
+
+function returnTool(index) {
+  const tool = tools[index];
+
+  const activeEntries = tool.history.filter(entry => !entry.returned);
+  if (activeEntries.length === 0) {
+    alert('Инструмент не взят или уже возвращен.');
+    return;
+  }
+
+  const options = activeEntries.map((entry, i) => `${i+1}. ${entry.by} (${entry.count})`);
+  const choiceStr = prompt(`Кто возвращает инструмент?\n${options.join('\n')}\nВведите номер выбранного мастера:`);
+  const choice = parseInt(choiceStr);
+  if (isNaN(choice) || choice < 1 || choice > activeEntries.length) {
+    alert('Некорректный выбор.');
+    return;
+  }
+
+  const entryToReturn = activeEntries[choice - 1];
+
+  if (entryToReturn.count > tool.takenCount) {
+    alert('Ошибка: количество возврата превышает взятое.');
+    return;
+  }
+
+  // уменьшаем взятое количество
+  tool.takenCount -= entryToReturn.count;
+  if (tool.takenCount === 0) {
+    tool.takenDate = '';
+    tool.takenBy = '';
+  }
+
+  // помечаем запись как возвращенную и добавляем в историю возврат
+  entryToReturn.returned = true;
+  entryToReturn.returnDate = new Date().toISOString().slice(0,10);
+
+  // добавляем в историю возврат
+  tool.history.push({
+    date: entryToReturn.returnDate,
+    by: entryToReturn.by,
+    count: entryToReturn.count,
+    returned: true
+  });
+
+  renderTools();
+}
+
+function workerTake() {
+  const workerName = document.getElementById('workerName').value.trim();
+  if (!workerName) {
+    alert('Пожалуйста, введите ваше имя.');
+    return;
+  }
+  if (tools.length === 0) {
+    alert('Нет инструментов для взятия.');
+    return;
+  }
+  const toolNames = tools.map((t, i) => `${i+1}. ${t.name} (доступно: ${t.totalCount - t.takenCount})`).join('\n');
+  const choiceStr = prompt(`Выберите инструмент для взятия:\n${toolNames}\nВведите номер:`);
+  const choice = parseInt(choiceStr);
+  if (isNaN(choice) || choice < 1 || choice > tools.length) {
+    alert('Некорректный выбор.');
+    return;
+  }
+  const index = choice - 1;
+  const tool = tools[index];
+  const available = tool.totalCount - tool.takenCount;
+  const countStr = prompt(`Введите количество инструмента (доступно: ${available}):`, '1');
+  const count = parseInt(countStr);
+  if (isNaN(count) || count <= 0 || count > available) {
+    alert('Некорректное количество.');
+    return;
+  }
+  const dateStr = new Date().toISOString().slice(0,10);
+
+  // Обновляем данные
+  tool.takenCount += count;
+  tool.takenDate = dateStr;
+  tool.takenBy = workerName;
+
+  // Добавляем в историю
+  tool.history.push({
+    date: dateStr,
+    by: workerName,
+    count: count,
+    returned: false
+  });
+
+  renderTools();
+}
+</script>
+
+</body>
+</html>
